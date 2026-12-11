@@ -1,48 +1,306 @@
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Word Cloud App</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.1.1/wordcloud2.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
+
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap"
+    rel="stylesheet">
+
+
 </head>
-<body>
 
-<h2>ワードクラウド生成</h2>
+<body class="bg-gray-50 text-gray-800 min-h-screen">
 
-<textarea id="text" rows="10" cols="50">
-this is a test this is a test word cloud test test data visualization
-</textarea>
-<br>
-<button onclick="generate()">生成</button>
+  <main class="max-w-6xl mx-auto px-4 py-6 md:px-8 md:py-10">
 
-<div id="cloud" style="width:500px; height:300px; border:1px solid #ccc;"></div>
+    <!-- ヘッダー -->
+    <header class="mb-8">
+      <h1 class="text-2xl md:text-3xl font-bold tracking-tight">
+        ワードクラウド生成
+      </h1>
+      <p class="text-sm text-gray-500 mt-2">
+        テキストから単語の出現頻度を可視化します。
+      </p>
+    </header>
 
-<script>
-function generate() {
-  const text = document.getElementById("text").value;
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-  const words = text.toLowerCase().match(/\b\w+\b/g);
+      <!-- テキスト入力 -->
+      <section class="bg-white rounded-xl border border-gray-200 p-5">
 
-  if (!words) {
-    alert("単語が検出できませんでした");
-    return;
-  }
+        <h2 class="font-semibold text-lg mb-4">
+          分析するテキスト
+        </h2>
 
-  const count = {};
-  words.forEach(word => {
-    count[word] = (count[word] || 0) + 1;
-  });
+        <textarea id="text"
+          class="w-full h-64 p-4 border border-gray-200 rounded-lg text-sm leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-teal-500"
+          placeholder="分析したい文章を入力してください。">日本のデジタル社会について考える。デジタル技術は私たちの生活を大きく変えている。データを活用することで地域の課題を発見し、新しいサービスを生み出すことができる。オープンデータやシビックテックは、地域社会の未来を考えるための重要な取り組みである。デジタル技術を活用して、より良い社会を実現する。</textarea>
 
-  const list = Object.entries(count);
+        <button onclick="generate()"
+          class="w-full mt-4 bg-teal-600 hover:bg-teal-700 text-white font-medium py-3 rounded-lg transition-colors">
+          ワードクラウドを生成
+        </button>
 
-  WordCloud(document.getElementById('cloud'), {
-    list: list,
-    gridSize: 8,
-    weightFactor: 10,
-    backgroundColor: '#fff'
-  });
-}
-</script>
+        <button onclick="downloadImage()"
+          class="w-full mt-2 bg-gray-700 hover:bg-gray-800 text-white font-medium py-3 rounded-lg transition-colors">
+          PNG画像を保存
+        </button>
+
+        <p id="status" class="text-xs text-gray-500 mt-3">
+          形態素解析辞書を読み込んでいます...
+        </p>
+
+      </section>
+
+      <!-- ワードクラウド -->
+      <section class="bg-white rounded-xl border border-gray-200 p-5">
+
+        <h2 class="font-semibold text-lg mb-4">
+          可視化結果
+        </h2>
+
+        <canvas id="cloud" class="w-full h-[350px] md:h-[400px] border border-gray-100 rounded-lg"></canvas>
+
+      </section>
+
+    </div>
+
+  </main>
+
+  <script>
+
+    // 解析辞書の読み込み
+    let tokenizer = null;
+    let lastList = [];
+
+    const statusElement = document.getElementById("status");
+
+    const tokenizerPromise = new Promise((resolve, reject) => {
+
+      kuromoji.builder({
+        dicPath: "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/"
+      }).build((err, instance) => {
+
+        if (err) {
+          reject(err);
+          return;
+        }
+
+        tokenizer = instance;
+        resolve(instance);
+
+      });
+
+    });
+
+    tokenizerPromise.then(() => {
+
+      statusElement.textContent = "解析準備完了";
+
+    }).catch(error => {
+
+      console.error(error);
+      statusElement.textContent = "辞書の読み込みに失敗しました";
+
+    });
+
+
+    // 除外する単語
+    const stopWords = new Set([
+      "こと",
+      "もの",
+      "これ",
+      "それ",
+      "あれ",
+      "ため",
+      "よう",
+      "ところ",
+      "さん",
+      "そう",
+      "ない",
+      "ある",
+      "いる",
+      "する",
+      "なる",
+      "できる"
+    ]);
+
+
+    // ワードクラウド生成
+    async function generate() {
+
+      const text = document.getElementById("text").value;
+
+      if (!text.trim()) {
+        alert("分析する文章を入力してください");
+        return;
+      }
+
+      try {
+
+        statusElement.textContent = "形態素解析中...";
+
+        // 辞書の読み込み完了を待つ
+        await tokenizerPromise;
+
+        // 形態素解析
+        const tokens = tokenizer.tokenize(text);
+
+        // 名詞・動詞・形容詞を抽出
+        const words = tokens
+          .filter(token => {
+
+            const pos = token.pos;
+            const detail = token.pos_detail_1;
+
+            const isNoun =
+              pos === "名詞" &&
+              !["非自立", "代名詞", "数", "接尾"].includes(detail);
+
+            const isVerb =
+              pos === "動詞" &&
+              detail === "自立";
+
+            const isAdjective =
+              pos === "形容詞" &&
+              detail === "自立";
+
+            return isNoun || isVerb || isAdjective;
+
+          })
+          .map(token => token.basic_form || token.surface_form)
+          .filter(word => {
+
+            return word &&
+              word !== "*" &&
+              !stopWords.has(word) &&
+              word.length > 1;
+
+          });
+
+        if (words.length === 0) {
+          alert("分析できる単語が見つかりませんでした");
+          statusElement.textContent = "分析対象の単語がありません";
+          return;
+        }
+
+        // 出現頻度を集計
+        const count = {};
+
+        words.forEach(word => {
+          count[word] = (count[word] || 0) + 1;
+        });
+
+        // 頻度順に並べる
+        lastList = Object.entries(count)
+          .sort((a, b) => b[1] - a[1]);
+
+        // ワードクラウド描画
+        renderCloud();
+
+        statusElement.textContent =
+          `解析完了：${words.length}単語 / ${lastList.length}種類`;
+
+      } catch (error) {
+
+        console.error(error);
+        statusElement.textContent = "解析に失敗しました";
+        alert("形態素解析に失敗しました");
+
+      }
+
+    }
+
+
+    // ワードクラウド描画
+    function renderCloud() {
+
+      if (lastList.length === 0) return;
+
+      const cloud = document.getElementById("cloud");
+
+      // 表示サイズを取得
+      const rect = cloud.getBoundingClientRect();
+
+      const width = Math.floor(rect.width);
+      const height = Math.floor(rect.height);
+
+      if (!width || !height) return;
+
+      // Canvasサイズ設定
+      cloud.width = width;
+      cloud.height = height;
+
+      // ワードクラウド生成
+      WordCloud(cloud, {
+        list: lastList,
+        gridSize: Math.max(4, Math.floor(width / 60)),
+        weightFactor: Math.max(8, width / 40),
+        backgroundColor: "#ffffff",
+        minSize: 8,
+        rotateRatio: 0.2,
+        shrinkToFit: true,
+        fontFamily: '"Noto Sans JP", sans-serif'
+      });
+
+    }
+
+
+    // PNG画像を保存
+    function downloadImage() {
+
+      const cloud = document.getElementById("cloud");
+
+      if (lastList.length === 0) {
+        alert("先にワードクラウドを生成してください");
+        return;
+      }
+
+      try {
+
+        const link = document.createElement("a");
+
+        link.href = cloud.toDataURL("image/png");
+        link.download = "wordcloud.png";
+
+        link.click();
+
+      } catch (error) {
+
+        console.error(error);
+        alert("画像の保存に失敗しました");
+
+      }
+
+    }
+
+
+    // 画面サイズ変更時に再描画
+    let resizeTimer;
+
+    window.addEventListener("resize", () => {
+
+      clearTimeout(resizeTimer);
+
+      resizeTimer = setTimeout(() => {
+        renderCloud();
+      }, 300);
+
+    });
+
+  </script>
 
 </body>
+
 </html>
