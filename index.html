@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#06130f">
+<title>WORDS & LIGHT — 言葉が光になる</title>
+<style>
+:root{color-scheme:dark;--ink:#eefcf5;--muted:#a7c3b7;--panel:#0d211b;--line:#244238;--accent:#b9f4d8}
+*{box-sizing:border-box}
+body{margin:0;background:#050d0a;color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;min-height:100vh}
+.app{max-width:1120px;margin:auto;padding:28px 22px 40px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.brand{font-size:12px;letter-spacing:.24em;color:#c3dfd1;font-weight:650}
+.kicker{font-size:11px;letter-spacing:.16em;color:#779889}
+.layout{display:grid;grid-template-columns:minmax(280px,.78fr) minmax(0,1.35fr);gap:20px;align-items:stretch}
+.panel{background:linear-gradient(145deg,#10231c,#091610);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 18px 60px #0005}
+h1{font-size:clamp(25px,4vw,38px);font-weight:500;letter-spacing:.06em;margin:0 0 8px}
+.lead{color:#a9c6b8;font-size:13px;line-height:1.8;margin:0 0 24px}
+label{display:block;font-size:12px;color:#c2d9ce;margin:0 0 9px}
+textarea{width:100%;min-height:210px;resize:vertical;background:#06110d;border:1px solid #2b4a3d;border-radius:12px;color:#f2fff8;padding:15px;font:16px/1.9 inherit;outline:none}
+textarea:focus{border-color:#9ce7c2;box-shadow:0 0 0 3px #9ce7c21c}
+.hint{font-size:11px;color:#789588;line-height:1.7;margin:9px 0 20px}
+.row{display:flex;gap:9px;flex-wrap:wrap}
+button{border:1px solid #416553;background:#142b21;color:#eafff3;border-radius:10px;padding:11px 15px;font-size:13px;cursor:pointer;transition:.2s}
+button:hover{background:#1c3b2d;border-color:#8bc7a7}
+button.primary{background:#d8f8e6;color:#092017;border-color:#d8f8e6;font-weight:700}
+button.primary:hover{background:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.small{font-size:11px;color:#8ba99a;margin-top:16px;line-height:1.8}
+.stage-wrap{min-width:0}
+.stage-top{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 10px}
+.stage-top span{font-size:11px;letter-spacing:.15em;color:#91b5a2}
+.status{font-size:11px;color:#bcebd2;letter-spacing:.08em}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4/5;border-radius:16px;border:1px solid #29483a;background:#06130f;box-shadow:0 18px 70px #0008}
+.caption{font-size:11px;color:#789588;margin:10px 2px 0;line-height:1.7}
+footer{margin-top:25px;color:#587466;font-size:10px;letter-spacing:.12em;text-align:center}
+@media(max-width:760px){.app{padding:20px 14px 30px}.layout{grid-template-columns:1fr}.panel{padding:18px}textarea{min-height:145px}header{margin-bottom:17px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand">WORDS & LIGHT</div><div class="kicker">A GENERATIVE WORD ART EXPERIMENT</div></header>
+<div class="layout">
+<section class="panel">
+<h1>言葉が、光になる。</h1>
+<p class="lead">あなたの言葉を入力して「生成する」。<br>文字が星のように浮かび、光の中に溶けていきます。</p>
+<label for="words">YOUR WORDS ／ 文章を入力</label>
+<textarea id="words" maxlength="500" placeholder="忘れたくない思い出や、大切な人への言葉を書いてみよう。&#10;&#10;ひとつひとつの言葉が、星のように輝く。">忘れたくない言葉がある。
+何気ない日々の中に、
+小さな光を見つける。
+その光はいつか、
+誰かの道を照らす星になる。</textarea>
+<div class="hint"><span id="count">55</span> / 500文字　・　改行もそのまま作品に反映されます。</div>
+<div class="row">
+<button class="primary" id="generate">✦　生成する</button>
+<button id="toggle" disabled>一時停止</button>
+<button id="replay" disabled>もう一度</button>
+<button id="save" disabled>PNG保存</button>
+</div>
+<p class="small">ヒント：短い言葉も長い文章も使えます。文章量に合わせて文字の密度と配置を調整します。</p>
+</section>
+<section class="stage-wrap">
+<div class="stage-top"><span>GENERATED CANVAS</span><span class="status" id="status">READY TO CREATE</span></div>
+<canvas id="art" width="800" height="1000" aria-label="入力した文章から生成される光の文字アート"></canvas>
+<p class="caption">生成後、約10秒かけて星と文字が現れます。完成後はそのビジュアルを保ちます。</p>
+</section>
+</div>
+<footer>WORDS BECOME LIGHT · MADE OF YOUR WORDS</footer>
+</div>
+<script>
+const canvas=document.getElementById('art'),ctx=canvas.getContext('2d');
+const input=document.getElementById('words'),count=document.getElementById('count');
+const generate=document.getElementById('generate'),toggle=document.getElementById('toggle'),replay=document.getElementById('replay'),save=document.getElementById('save'),status=document.getElementById('status');
+const W=800,H=1000;
+let particles=[],layers=[],start=0,paused=false,pausedAt=0,raf=0,elapsed=0,hasRun=false;
+const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rand(min,max){return Math.random()*(max-min)+min}
+function makeStars(){particles=Array.from({length:34},()=>({x:rand(25,W-25),y:rand(25,650),r:rand(1.5,5),phase:rand(0,Math.PI*2),speed:rand(.5,1.2),arms:Math.random()>.45?8:4}));}
+function splitText(text){return text.split(/\n+/).map(s=>s.trim()).filter(Boolean).flatMap(s=>s.length>34?[s.slice(0,34),s.slice(34)]:[s]);}
+function makeLayers(text){
+ const lines=splitText(text); const max=Math.max(1,lines.length);
+ layers=lines.map((line,i)=>({text:line,x:W/2+rand(-55,55),y:410+i*(Math.min(48,310/max))+rand(-12,12),size:i===0?38:rand(25,34),blur:rand(0,2.8),alpha:rand(.72,1),delay:2.1+i*.42,rotation:rand(-.035,.035),main:i===0}));
+ // Background echoes are made from the user's own words.
+ const words=text.replace(/\n/g,' ').split(/[、。！？\s]+/).filter(Boolean);
+ for(let i=0;i<Math.min(12,words.length);i++)layers.push({text:words[i],x:rand(100,700),y:rand(500,790),size:rand(14,23),blur:rand(2,5),alpha:rand(.18,.42),delay:3.8+i*.22,rotation:rand(-.09,.09),main:false});
+}
+function drawStar(s,t){const pulse=.45+.55*(.5+.5*Math.sin(t*s.speed+s.phase));const len=s.r*(s.arms===8?7:5);ctx.save();ctx.translate(s.x,s.y);ctx.globalAlpha=pulse*.9;ctx.shadowColor='#eafff7';ctx.shadowBlur=18*s.r/4;ctx.strokeStyle='#f4fff9';ctx.lineWidth=s.r>3?.9:1.2;ctx.beginPath();ctx.moveTo(-len,0);ctx.lineTo(len,0);ctx.moveTo(0,-len);ctx.lineTo(0,len);if(s.arms===8){for(let a of [Math.PI/4,3*Math.PI/4]){ctx.moveTo(-len*.72*Math.cos(a),-len*.72*Math.sin(a));ctx.lineTo(len*.72*Math.cos(a),len*.72*Math.sin(a));}}ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,Math.max(1,s.r*.55),0,Math.PI*2);ctx.fill();ctx.restore();}
+function render(t,progress){
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#020806');g.addColorStop(.34,'#062019');g.addColorStop(.62,'#123d30');g.addColorStop(.82,'#b6d1c6');g.addColorStop(1,'#ffffff');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ const bloom=ctx.createRadialGradient(W/2,850,5,W/2,850,490);bloom.addColorStop(0,`rgba(255,255,255,${.92*Math.min(1,progress*1.3)})`);bloom.addColorStop(.45,`rgba(235,255,246,${.45*Math.min(1,progress)})`);bloom.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=bloom;ctx.fillRect(0,300,W,700);
+ particles.forEach(s=>drawStar(s,t));
+ // Title and supporting text
+ ctx.save();ctx.textAlign='center';ctx.fillStyle='#f8fff9';ctx.shadowColor='#fff';ctx.shadowBlur=22;
+ const titleAlpha=Math.max(0,Math.min(1,(progress-.08)*2.5));ctx.globalAlpha=titleAlpha;
+ ctx.font='34px "Yu Mincho","Hiragino Mincho ProN",serif';ctx.fillText('言葉が、光になる。',W/2,300);ctx.restore();
+ layers.forEach((o)=>{
+   const p=Math.max(0,Math.min(1,(progress-o.delay/10)*3.2));
+   if(!p)return;
+   const fade=Math.min(1,p*1.8);ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rotation);ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.globalAlpha=o.alpha*fade*(o.main?1:1);ctx.font=`${o.size}px "Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif`;
+   ctx.shadowColor='#fff';ctx.shadowBlur=18;ctx.filter=`blur(${o.blur*(1-fade*.72)}px)`;ctx.fillStyle='#fff';ctx.fillText(o.text,0,0);ctx.filter='none';
+   ctx.globalAlpha*=.42;ctx.shadowBlur=35;ctx.fillText(o.text,0,0);ctx.restore();
+ });
+ // Soft luminous haze rising from the bottom.
+ const haze=ctx.createLinearGradient(0,690,0,1000);haze.addColorStop(0,'rgba(255,255,255,0)');haze.addColorStop(.48,`rgba(255,255,255,${.25*progress})`);haze.addColorStop(1,`rgba(255,255,255,${.96*progress})`);ctx.fillStyle=haze;ctx.fillRect(0,680,W,320);
+}
+function frame(now){if(paused)return;elapsed=(now-start)/1000;const p=Math.min(1,elapsed/10);render(elapsed,p);if(elapsed<10){raf=requestAnimationFrame(frame)}else{status.textContent='COMPLETED';toggle.textContent='再生';}}
+function begin(){cancelAnimationFrame(raf);makeStars();makeLayers(input.value.trim()||'光は、ここにある。');start=performance.now();elapsed=0;paused=false;hasRun=true;status.textContent='GENERATING…';toggle.disabled=false;replay.disabled=false;save.disabled=false;toggle.textContent='一時停止';if(reduced){render(10,1);status.textContent='COMPLETED';toggle.textContent='再生';return;}raf=requestAnimationFrame(frame);}
+input.addEventListener('input',()=>count.textContent=input.value.length);
+generate.addEventListener('click',begin);
+toggle.addEventListener('click',()=>{if(!hasRun)return;if(!paused){paused=true;pausedAt=performance.now();cancelAnimationFrame(raf);toggle.textContent='再生';status.textContent='PAUSED';}else{paused=false;start+=performance.now()-pausedAt;toggle.textContent='一時停止';status.textContent='GENERATING…';raf=requestAnimationFrame(frame);}});
+replay.addEventListener('click',begin);
+save.addEventListener('click',()=>{const a=document.createElement('a');a.download='words-and-light.png';a.href=canvas.toDataURL('image/png');a.click();});
+makeStars();render(0,0);
+</script>
+</body>
+</html>
